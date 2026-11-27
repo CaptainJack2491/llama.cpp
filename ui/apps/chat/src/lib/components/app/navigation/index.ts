@@ -164,7 +164,9 @@ export { default as SidebarNavigationSelectionBar } from './SidebarNavigation/Si
  * **SidebarNavigationConversationList** - Grouped conversation list
  *
  * Pure-presentational list of conversations. Splits items into a Pinned
- * section and a Recent Conversations section with the unpinned items. Item selection, edit, delete,
+ * section, one section per group, a Recent Conversations section with what is in
+ * neither, and an Archived section for the chats filed away from their menus —
+ * which no other section shows. Item selection, edit, delete,
  * and stop-generation are delegated to the caller via callbacks.
  *
  * @example
@@ -187,8 +189,8 @@ export { default as SidebarNavigationFooter } from './SidebarNavigation/SidebarN
  * **ConversationActions** - The actions a conversation's menus offer
  *
  * Owns which actions a conversation has and what they do: open in a new tab,
- * pin, rename, move to a group, export, share to Hugging Face, select and
- * delete. It draws no menu itself: it hands the actions to its `children`,
+ * pin, archive, rename, move to a group, export, share to Hugging Face, select
+ * and delete. It draws no menu itself: it hands the actions to its `children`,
  * so the sidebar row's dropdown and right-click menu and a tab's right-click
  * menu all show the same list. Rename, delete and share open the dialogs the
  * sidebar hosts through `uiStore`.

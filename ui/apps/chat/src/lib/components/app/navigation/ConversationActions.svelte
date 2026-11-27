@@ -1,6 +1,8 @@
 <script lang="ts">
 	import SidebarNavigationGroupSubmenu from './SidebarNavigation/SidebarNavigationGroupSubmenu.svelte';
 	import {
+		Archive,
+		ArchiveRestore,
 		Download,
 		FolderInput,
 		ListChecks,
@@ -88,6 +90,15 @@
 			label: conversation.pinned ? 'Unpin' : 'Pin',
 			onclick: run(() => void conversationsStore.toggleConversationPin(conversation.id)),
 			separator: canOpenInNewTab
+		},
+		// the Archived section is where a filed-away chat rests; its menu is how it comes back
+		{
+			icon: conversation.archived ? ArchiveRestore : Archive,
+			label: conversation.archived ? 'Restore' : 'Archive',
+			onclick: run(
+				() =>
+					void conversationsStore.setConversationArchived(conversation.id, !conversation.archived)
+			)
 		},
 		{
 			icon: Pencil,

@@ -46,6 +46,14 @@
 			name: 'Math Problem Solving'
 		}
 	];
+
+	// the same chats, the two oldest filed away in the sidebar's Archived section
+	const mockArchivedConversations: DatabaseConversation[] = mockConversations.map(
+		(conversation, index) => ({
+			...conversation,
+			...(index >= 3 ? { archived: true } : {})
+		})
+	);
 </script>
 
 <Story
@@ -57,6 +65,24 @@
 		waitFor(() =>
 			setTimeout(() => {
 				conversationsStore.conversations = mockConversations;
+			}, 0)
+		);
+	}}
+>
+	<div class="flex-column h-screen w-72 bg-background">
+		<SidebarNavigation />
+	</div>
+</Story>
+
+<Story
+	asChild
+	name="With an Archived section"
+	play={async () => {
+		const { conversationsStore } = await import('#lib/stores/conversations/index.svelte.ts');
+
+		waitFor(() =>
+			setTimeout(() => {
+				conversationsStore.conversations = mockArchivedConversations;
 			}, 0)
 		);
 	}}

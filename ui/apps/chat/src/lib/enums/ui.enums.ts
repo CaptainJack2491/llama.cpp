@@ -20,6 +20,7 @@ export enum SidebarAction {
 
 /** Kind of a sidebar conversation section, which can be dragged into another order. */
 export enum SidebarSectionKind {
+	ARCHIVED = 'archived',
 	GROUP = 'group',
 	PINNED = 'pinned',
 	RECENT = 'recent'

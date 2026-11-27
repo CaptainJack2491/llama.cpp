@@ -6,7 +6,7 @@
 	import SidebarNavigationSelectionBar from './SidebarNavigationSelectionBar.svelte';
 	import SidebarNavigationShowMore from './SidebarNavigationShowMore.svelte';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
-	import { FolderPlus, MoreHorizontal, Pin } from '@lucide/svelte';
+	import { Archive, FolderPlus, MoreHorizontal, Pin } from '@lucide/svelte';
 	import { ContextMenuActions, DropdownMenuActions } from '#lib/components/app/index.ts';
 	import {
 		SIDEBAR_ROW_SLIDE_MS,
@@ -92,30 +92,37 @@
 
 	// Every group is a section of its own, between Pinned and Recent. A pinned
 	// chat stays in Pinned; any other chat in a group shows in its section only,
-	// with its forks nested under it as in Recent.
+	// with its forks nested under it as in Recent. None of them show an archived
+	// chat: those rest in Archived.
 	let groupSections = $derived(
 		groupsStore.groups.map((group) => ({
 			group,
 			items: conversationTree.filter(
-				({ conversation }) => conversation.groupId === group.id && !conversation.pinned
+				({ conversation }) =>
+					conversation.groupId === group.id && !conversation.pinned && !conversation.archived
 			)
 		}))
 	);
 
 	let pinnedConversations = $derived(
-		conversationTree.filter(({ conversation }) => conversation.pinned)
+		conversationTree.filter(({ conversation }) => conversation.pinned && !conversation.archived)
 	);
 
 	let unpinnedConversations = $derived(
 		conversationTree.filter(
-			({ conversation }) => !conversation.pinned && !groupsStore.groupIdOf(conversation)
+			({ conversation }) =>
+				!conversation.pinned && !conversation.archived && !groupsStore.groupIdOf(conversation)
 		)
+	);
+
+	let archivedConversations = $derived(
+		conversationTree.filter(({ conversation }) => conversation.archived)
 	);
 
 	/** How long the other sections take to slide aside for a moved one. */
 	const SECTION_MOVE_MS = 200;
 
-	// Pinned, the groups, then Recent by default; dragging a heading reorders them
+	// Pinned, the groups, then Recent and lastly the archive; dragging a heading reorders them
 	let savedSections = $derived(
 		uiStore.orderSidebarSections([
 			...(pinnedConversations.length > 0
@@ -126,7 +133,15 @@
 				id: `${SIDEBAR_SECTION_IDS.GROUP_PREFIX}${section.group.id}`,
 				kind: SidebarSectionKind.GROUP as const
 			})),
-			{ id: SIDEBAR_SECTION_IDS.RECENT as string, kind: SidebarSectionKind.RECENT as const }
+			{ id: SIDEBAR_SECTION_IDS.RECENT as string, kind: SidebarSectionKind.RECENT as const },
+			...(archivedConversations.length > 0
+				? [
+						{
+							id: SIDEBAR_SECTION_IDS.ARCHIVED as string,
+							kind: SidebarSectionKind.ARCHIVED as const
+						}
+					]
+				: [])
 		])
 	);
 
@@ -156,26 +171,41 @@
 		return conversationsStore.conversations.find((item) => item.id === convId);
 	}
 
+	// a chat pinned but filed away is not in Pinned, so Pinned can still take it back
 	function isPinned(convId: string): boolean {
-		return Boolean(findConversation(convId)?.pinned);
+		const conversation = findConversation(convId);
+
+		return Boolean(conversation?.pinned && !conversation.archived);
 	}
 
-	// the chats Ungrouped shows: neither pinned nor in a group that is still there
+	// the chats Ungrouped shows: not pinned, not archived, not in a group that is still there
 	function isUngrouped(convId: string): boolean {
 		const conversation = findConversation(convId);
 
-		return Boolean(conversation && !conversation.pinned && !groupsStore.groupIdOf(conversation));
+		return Boolean(
+			conversation &&
+			!conversation.pinned &&
+			!conversation.archived &&
+			!groupsStore.groupIdOf(conversation)
+		);
 	}
 
-	/** Dropping on Pinned pins the chat, wherever it came from. */
+	function isArchived(convId: string): boolean {
+		return Boolean(findConversation(convId)?.archived);
+	}
+
+	/** Dropping on Pinned brings the chat back and pins it, wherever it came from. */
 	async function handleDropPinned(convId: string) {
 		const conversation = conversationsStore.conversations.find((item) => item.id === convId);
 
-		if (conversation && !conversation.pinned)
-			await conversationsStore.toggleConversationPin(convId);
+		if (!conversation) return;
+
+		if (conversation.archived) await conversationsStore.setConversationArchived(convId, false);
+
+		if (!conversation.pinned) await conversationsStore.toggleConversationPin(convId);
 	}
 
-	/** Dropping on Recent unpins the chat and takes it out of its group. */
+	/** Dropping on Recent unpins the chat, takes it out of its group and back from the archive. */
 	async function handleDropRecent(convId: string) {
 		const conversation = conversationsStore.conversations.find((item) => item.id === convId);
 
@@ -184,6 +214,16 @@
 		if (conversation.pinned) await conversationsStore.toggleConversationPin(convId);
 
 		if (conversation.groupId) await conversationsStore.setConversationGroup(convId, null);
+
+		if (conversation.archived) await conversationsStore.setConversationArchived(convId, false);
+	}
+
+	/** Dropping on Archived files the chat away, wherever it came from. */
+	async function handleDropArchived(convId: string) {
+		const conversation = conversationsStore.conversations.find((item) => item.id === convId);
+
+		if (conversation && !conversation.archived)
+			await conversationsStore.setConversationArchived(convId, true);
 	}
 </script>
 
@@ -211,6 +251,8 @@
 			>
 				{#if section.kind === SidebarSectionKind.PINNED}
 					{@render pinnedSection()}
+				{:else if section.kind === SidebarSectionKind.ARCHIVED}
+					{@render archivedSection()}
 				{:else if section.kind === SidebarSectionKind.GROUP}
 					<SidebarNavigationGroupSection
 						class={className}
@@ -258,6 +300,7 @@
 {#snippet conversationItem(conversation: DatabaseConversation, depth = 0)}
 	<SidebarNavigationConversationItem
 		conversation={{
+			archived: conversation.archived,
 			currNode: conversation.currNode,
 			forkedFromConversationId: conversation.forkedFromConversationId,
 			groupId: conversation.groupId,
@@ -373,6 +416,46 @@
 					{/if}
 
 					{@render showMore(SIDEBAR_SECTION_IDS.RECENT, unpinnedConversations.length)}
+				</ul>
+			</Collapsible.Content></Collapsible.Root
+		>
+	</SidebarNavigationDropZone>
+{/snippet}
+
+{#snippet archivedSection()}
+	<!-- shown only once a chat is filed away, and last by default: its rows leave it
+	     through their own menu, or by being dragged back onto another section -->
+	<SidebarNavigationDropZone
+		class="flex flex-col gap-4 md:gap-0"
+		holds={(convId) => isArchived(convId)}
+		onDrop={handleDropArchived}
+		sectionId={SIDEBAR_SECTION_IDS.ARCHIVED}
+	>
+		{#snippet heading()}
+			<div class="whitespace-nowrap {className}">
+				<SidebarNavigationSectionHeading
+					dragId={SIDEBAR_SECTION_IDS.ARCHIVED}
+					icon={Archive}
+					label="Archived"
+					onToggle={() => uiStore.toggleSidebarSection(SIDEBAR_SECTION_IDS.ARCHIVED)}
+					open={uiStore.isSidebarSectionOpen(SIDEBAR_SECTION_IDS.ARCHIVED)}
+				/>
+			</div>
+		{/snippet}
+
+		<Collapsible.Root open={uiStore.isSidebarSectionOpen(SIDEBAR_SECTION_IDS.ARCHIVED)}
+			><Collapsible.Content>
+				<ul class="flex w-full min-w-0 flex-col md:gap-0.5 {className}">
+					{#each previewOf(SIDEBAR_SECTION_IDS.ARCHIVED, archivedConversations) as { conversation, depth } (conversation.id)}
+						<li
+							transition:slide={{ duration: SIDEBAR_ROW_SLIDE_MS }}
+							class="group/item relative p-0"
+						>
+							{@render conversationItem(conversation, depth)}
+						</li>
+					{/each}
+
+					{@render showMore(SIDEBAR_SECTION_IDS.ARCHIVED, archivedConversations.length)}
 				</ul>
 			</Collapsible.Content></Collapsible.Root
 		>

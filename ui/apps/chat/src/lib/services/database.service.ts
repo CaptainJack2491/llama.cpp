@@ -120,8 +120,12 @@ export class DatabaseService {
 				if (!conv) continue;
 
 				const newPinned = !conv.pinned;
+				const updated: DatabaseConversation = { ...conv, pinned: newPinned };
 
-				updates.push({ ...conv, pinned: newPinned });
+				// a pinned chat shows under Pinned, which files no archived chat away
+				if (newPinned) delete updated.archived;
+
+				updates.push(updated);
 				result.set(cleanIds[i], newPinned);
 			}
 
@@ -639,7 +643,8 @@ export class DatabaseService {
 
 	/**
 	 * Puts conversations into a group, or out of any group when `groupId` is null.
-	 * A conversation that joins a group is unpinned.
+	 * A conversation that joins a group is unpinned and no longer archived, since a
+	 * group section shows neither.
 	 *
 	 * @param ids - Conversation IDs
 	 * @param groupId - Target group, null to take them out of their group
@@ -653,6 +658,8 @@ export class DatabaseService {
 					conversation.groupId = groupId;
 
 					if (conversation.pinned) conversation.pinned = false;
+
+					if (conversation.archived) conversation.archived = false;
 				} else {
 					delete conversation.groupId;
 				}
